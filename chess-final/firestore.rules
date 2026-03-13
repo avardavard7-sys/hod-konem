@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuth() { return request.auth != null; }
+    function isAdmin() { return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'; }
+    function isCurator() { return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'curator']; }
+
+    match /users/{userId} {
+      allow read: if isAuth();
+      allow create: if isAuth() && request.auth.uid == userId;
+      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Курсы — читают все, пишут преподы и админы
+    match /courses/{id} {
+      allow read: if true;
+      allow create: if isCurator();
+      allow update: if isCurator() && (resource.data.teacherId == request.auth.uid || isAdmin());
+      allow delete: if isCurator() && (resource.data.teacherId == request.auth.uid || isAdmin());
+    }
+
+    // Тренеры — только админ
+    match /trainers/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /reviews/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /blog/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /branches/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /homepage/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /settings/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    match /homework/{id} {
+      allow read: if isAuth();
+      allow create, update: if isCurator();
+      allow delete: if isAdmin();
+    }
+
+    match /chats/{chatId}/messages/{msgId} {
+      allow read, write: if isAuth();
+    }
+
+    match /notifications/{id} {
+      allow read, update: if isAuth() && resource.data.userId == request.auth.uid;
+      allow create: if isCurator();
+      allow delete: if isAdmin();
+    }
+
+    match /progress/{id} {
+      allow read: if isAuth() && (resource.data.userId == request.auth.uid || isCurator());
+      allow write: if isAuth();
+    }
+  }
+}

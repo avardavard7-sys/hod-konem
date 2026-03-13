@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isCurator() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['curator', 'admin'];
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isNotBlocked() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.blocked != true;
+    }
+
+    // Homepage - read for all, write for admin only
+    match /homepage/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Courses - read published for all, full access for admin
+    match /courses/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Users - own data or admin
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isCurator();
+      allow create: if isAuthenticated() && isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Blog - read published for all, write for admin
+    match /blog/{postId} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Reviews - read published for all, write for admin
+    match /reviews/{reviewId} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Trainers - read for all, write for admin
+    match /trainers/{trainerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Branches - read for all, write for admin
+    match /branches/{branchId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Settings - read for all, write for admin
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Homework - read/write for student owner or curator
+    match /homework/{hwId} {
+      allow read: if isAuthenticated() && (
+        resource.data.studentId == request.auth.uid || isCurator()
+      );
+      allow create: if isAuthenticated() && isNotBlocked();
+      allow update: if isCurator() || isOwner(resource.data.studentId);
+    }
+
+    // Chat messages - read/write for authenticated users
+    match /chat/{messageId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isNotBlocked() &&
+        request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Progress - own data or curator
+    match /progress/{progressId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isCurator()
+      );
+      allow write: if isAuthenticated() && isNotBlocked();
+    }
+
+    // Certificates - read for owner, write for admin
+    match /certificates/{certId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow write: if isAdmin();
+    }
+  }
+}
